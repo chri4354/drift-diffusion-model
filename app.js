@@ -11,6 +11,8 @@ const ids = [
   "dtMs",
   "maxTimeMs",
   "trialCount",
+  "liveTraceCount",
+  "playbackSpeed",
 ];
 
 const controls = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
@@ -18,25 +20,38 @@ const outputs = Object.fromEntries(ids.map((id) => [id, document.querySelector(`
 
 const summaryGrid = document.getElementById("summaryGrid");
 const promptList = document.getElementById("promptList");
+const liveStatus = document.getElementById("liveStatus");
 const trajectoryCanvas = document.getElementById("trajectoryCanvas");
 const satCanvas = document.getElementById("satCanvas");
 const confidenceCanvas = document.getElementById("confidenceCanvas");
 
+const startLiveButton = document.getElementById("startLiveButton");
+const pauseLiveButton = document.getElementById("pauseLiveButton");
+const resetLiveButton = document.getElementById("resetLiveButton");
+const runButton = document.getElementById("runButton");
+
+let scheduleToken = null;
+let latestAnalytics = null;
+let liveSimulation = null;
+let animationFrame = null;
+let previousFrameTime = null;
+
 for (const [id, input] of Object.entries(controls)) {
   input.addEventListener("input", () => {
     updateOutput(id);
-    scheduleRun();
+    scheduleRefresh();
   });
   updateOutput(id);
 }
 
-document.getElementById("runButton").addEventListener("click", runSimulation);
+runButton.addEventListener("click", () => refreshSimulation({ autoplay: true }));
+startLiveButton.addEventListener("click", startLiveAnimation);
+pauseLiveButton.addEventListener("click", pauseLiveAnimation);
+resetLiveButton.addEventListener("click", () => resetLiveSimulation(false));
 
-let runTimer = null;
-
-function scheduleRun() {
-  window.clearTimeout(runTimer);
-  runTimer = window.setTimeout(runSimulation, 120);
+function scheduleRefresh() {
+  window.clearTimeout(scheduleToken);
+  scheduleToken = window.setTimeout(() => refreshSimulation({ autoplay: false }), 120);
 }
 
 function updateOutput(id) {
@@ -48,6 +63,8 @@ function updateOutput(id) {
     maxTimeMs: `${value.toFixed(0)} ms`,
     trialCount: value.toFixed(0),
     confidenceBins: value.toFixed(0),
+    liveTraceCount: value.toFixed(0),
+    playbackSpeed: `${value.toFixed(2)}x`,
   };
   outputs[id].textContent = formatters[id] ?? value.toFixed(2);
 }
@@ -66,21 +83,176 @@ function readParams() {
     dtMs: Number(controls.dtMs.value),
     maxTimeMs: Number(controls.maxTimeMs.value),
     trialCount: Number(controls.trialCount.value),
+    liveTraceCount: Number(controls.liveTraceCount.value),
+    playbackSpeed: Number(controls.playbackSpeed.value),
   };
 }
 
-function runSimulation() {
+function refreshSimulation({ autoplay }) {
   const params = readParams();
-  const trajectories = simulateTrajectories(params, 18);
-  const trials = simulateTrials(params, params.trialCount, params.boundary);
-  const satCurve = buildSatCurve(params);
-  const confidenceCurve = buildConfidenceCurve(params);
+  latestAnalytics = {
+    params,
+    trials: simulateTrials(params, params.trialCount, params.boundary),
+    satCurve: buildSatCurve(params),
+    confidenceCurve: buildConfidenceCurve(params),
+  };
 
-  renderSummary(trials, params);
-  renderPrompts(params, trials);
-  drawTrajectoryPlot(trajectoryCanvas, trajectories, params);
-  drawSatPlot(satCanvas, satCurve);
-  drawConfidencePlot(confidenceCanvas, confidenceCurve);
+  renderSummary(latestAnalytics.trials, params);
+  renderPrompts(params, latestAnalytics.trials);
+  drawSatPlot(satCanvas, latestAnalytics.satCurve);
+  drawConfidencePlot(confidenceCanvas, latestAnalytics.confidenceCurve);
+  resetLiveSimulation(autoplay);
+}
+
+function resetLiveSimulation(autoplay) {
+  pauseLiveAnimation();
+  const params = latestAnalytics?.params ?? readParams();
+  liveSimulation = createLiveSimulation(params);
+  drawTrajectoryPlot(trajectoryCanvas, liveSimulation, params);
+  renderLiveStatus(liveSimulation, params);
+  if (autoplay) {
+    startLiveAnimation();
+  }
+}
+
+function startLiveAnimation() {
+  if (!liveSimulation) {
+    resetLiveSimulation(false);
+  }
+  if (liveSimulation.finished || liveSimulation.agents.every((agent) => agent.finished)) {
+    liveSimulation = createLiveSimulation(readParams());
+  }
+  if (animationFrame !== null) {
+    return;
+  }
+  liveSimulation.running = true;
+  previousFrameTime = null;
+  animationFrame = window.requestAnimationFrame(stepAnimationFrame);
+}
+
+function pauseLiveAnimation() {
+  if (animationFrame !== null) {
+    window.cancelAnimationFrame(animationFrame);
+    animationFrame = null;
+  }
+  if (liveSimulation) {
+    liveSimulation.running = false;
+  }
+}
+
+function stepAnimationFrame(timestamp) {
+  if (!liveSimulation) {
+    pauseLiveAnimation();
+    return;
+  }
+  if (previousFrameTime === null) {
+    previousFrameTime = timestamp;
+  }
+
+  const realDeltaMs = Math.min(50, timestamp - previousFrameTime);
+  previousFrameTime = timestamp;
+  liveSimulation.accumulatorMs += realDeltaMs * liveSimulation.params.playbackSpeed;
+
+  while (liveSimulation.accumulatorMs >= liveSimulation.params.dtMs && !liveSimulation.finished) {
+    liveSimulation.accumulatorMs -= liveSimulation.params.dtMs;
+    advanceLiveSimulation(liveSimulation);
+  }
+
+  drawTrajectoryPlot(trajectoryCanvas, liveSimulation, liveSimulation.params);
+  renderLiveStatus(liveSimulation, liveSimulation.params);
+
+  if (liveSimulation.finished) {
+    pauseLiveAnimation();
+    return;
+  }
+
+  animationFrame = window.requestAnimationFrame(stepAnimationFrame);
+}
+
+function createLiveSimulation(params) {
+  const agents = Array.from({ length: params.liveTraceCount }, (_, index) => createAgent(params, index));
+  return {
+    params,
+    agents,
+    elapsedMs: 0,
+    accumulatorMs: 0,
+    finished: false,
+    running: false,
+  };
+}
+
+function createAgent(params, index) {
+  const truth = Math.random() < 0.5 ? -1 : 1;
+  const driftScale = Math.max(0.05, 1 + params.driftVar * randn());
+  const drift = truth * params.driftMean * driftScale;
+  const x0 = params.boundary * params.startingBias;
+  return {
+    id: index,
+    truth,
+    driftScale,
+    drift,
+    x: x0,
+    tMs: 0,
+    choice: null,
+    correct: null,
+    finished: false,
+    path: [{ t: 0, x: x0 }],
+  };
+}
+
+function advanceLiveSimulation(simulation) {
+  const { params } = simulation;
+  const dt = params.dtMs / 1000;
+  simulation.elapsedMs += params.dtMs;
+
+  simulation.agents.forEach((agent) => {
+    if (agent.finished) {
+      return;
+    }
+
+    agent.x += agent.drift * dt + params.noiseSigma * Math.sqrt(dt) * randn();
+    agent.tMs += params.dtMs;
+    agent.path.push({ t: agent.tMs / 1000, x: agent.x });
+
+    if (Math.abs(agent.x) >= params.boundary) {
+      agent.x = Math.sign(agent.x || agent.truth) * params.boundary;
+      agent.choice = Math.sign(agent.x) || 1;
+      agent.correct = agent.choice === agent.truth;
+      agent.finished = true;
+      agent.path[agent.path.length - 1] = { t: agent.tMs / 1000, x: agent.x };
+    }
+  });
+
+  if (
+    simulation.elapsedMs >= params.maxTimeMs ||
+    simulation.agents.every((agent) => agent.finished)
+  ) {
+    simulation.finished = true;
+    simulation.agents.forEach((agent) => {
+      if (!agent.finished) {
+        agent.x = Math.sign(agent.x || agent.truth) * params.boundary;
+        agent.choice = Math.sign(agent.x) || 1;
+        agent.correct = agent.choice === agent.truth;
+        agent.finished = true;
+        agent.path.push({ t: params.maxTimeMs / 1000, x: agent.x });
+      }
+    });
+  }
+}
+
+function renderLiveStatus(simulation, params) {
+  const decided = simulation.agents.filter((agent) => agent.finished);
+  const correct = decided.filter((agent) => agent.correct).length;
+  const undecided = simulation.agents.length - decided.length;
+  const statusItems = [
+    `time ${simulation.elapsedMs.toFixed(0)} / ${params.maxTimeMs.toFixed(0)} ms`,
+    `decided ${decided.length}/${simulation.agents.length}`,
+    `correct ${correct}`,
+    `undecided ${undecided}`,
+    simulation.finished ? "state finished" : simulation.running ? "state running" : "state paused",
+  ];
+
+  liveStatus.innerHTML = statusItems.map((item) => `<span class="status-chip">${item}</span>`).join("");
 }
 
 function simulateTrials(params, nTrials, boundaryOverride) {
@@ -96,14 +268,10 @@ function simulateTrials(params, nTrials, boundaryOverride) {
     const drift = truth * params.driftMean * driftScale;
     let x = boundary * params.startingBias;
     let time = 0;
-    const path = [{ t: 0, x }];
 
     while (time < maxTime && Math.abs(x) < boundary) {
       x += drift * dt + params.noiseSigma * Math.sqrt(dt) * randn();
       time += dt;
-      if (path.length < 260) {
-        path.push({ t: time, x });
-      }
     }
 
     if (Math.abs(x) < boundary) {
@@ -115,14 +283,13 @@ function simulateTrials(params, nTrials, boundaryOverride) {
     const decisionState = x;
     const decisionTime = Math.min(time, maxTime);
     let delayedState = decisionState;
-    let pipelineEvidence = 0;
     let extraTime = 0;
 
     while (extraTime < pipelineTime) {
       delayedState += drift * dt + params.noiseSigma * Math.sqrt(dt) * randn();
       extraTime += dt;
     }
-    pipelineEvidence = delayedState - decisionState;
+    const pipelineEvidence = delayedState - decisionState;
 
     const immediateConfidence = computeConfidence({
       params,
@@ -146,29 +313,16 @@ function simulateTrials(params, nTrials, boundaryOverride) {
       choice,
       correct,
       rtMs: decisionTime * 1000 + params.nonDecisionMs,
-      decisionTimeMs: decisionTime * 1000,
       decisionState,
       delayedState,
-      driftScale,
       immediateConfidence,
       delayedConfidence,
       immediateBin: confidenceToBin(immediateConfidence, params.confidenceBins),
       delayedBin: confidenceToBin(delayedConfidence, params.confidenceBins),
-      path,
-      signalStrength: Math.abs(drift),
-      boundary,
     });
   }
 
   return trials;
-}
-
-function simulateTrajectories(params, count) {
-  return simulateTrials(params, count, params.boundary).map((trial) => ({
-    path: trial.path,
-    correct: trial.correct,
-    rtMs: trial.rtMs,
-  }));
 }
 
 function buildSatCurve(params) {
@@ -205,13 +359,12 @@ function computeConfidence({ params, choice, confidenceState, elapsed, pipelineE
   const signedState = choice * confidenceState;
   const effectiveTime = Math.max(elapsed, params.dtMs / 1000);
   const variance =
-    (params.noiseSigma ** 2) * effectiveTime +
-    (params.driftVar ** 2) * (params.driftMean ** 2) * (effectiveTime ** 2) +
+    params.noiseSigma ** 2 * effectiveTime +
+    params.driftVar ** 2 * params.driftMean ** 2 * effectiveTime ** 2 +
     params.metaNoise ** 2;
   const evidenceTerm = (2 * params.driftMean * driftScale * signedState) / Math.max(variance, 1e-6);
   const pipelineTerm = (2 * params.driftMean * driftScale * choice * pipelineEvidence) / Math.max(variance, 1e-6);
-  const noisyLogOdds = evidenceTerm + pipelineTerm + params.metaNoise * randn();
-  return logistic(noisyLogOdds);
+  return logistic(evidenceTerm + pipelineTerm + params.metaNoise * randn());
 }
 
 function confidenceToBin(confidence, bins) {
@@ -266,17 +419,17 @@ function renderPrompts(params, trials) {
   const delayedError = meanOrZero(trials.filter((trial) => !trial.correct).map((trial) => trial.delayedConfidence));
   const immediateError = meanOrZero(trials.filter((trial) => !trial.correct).map((trial) => trial.immediateConfidence));
   const promptItems = [
+    "Press Start and pause mid-run. Which traces look close to the upper or lower bound, and what would you predict about their eventual confidence?",
     "Raise the boundary while keeping drift fixed. Why does accuracy usually improve while response time gets longer?",
-    "Increase within-trial diffusion noise. Which plot changes first: trajectories, SAT curve, or confidence?",
-    `Set pipeline evidence close to 0 ms, then compare it with ${Math.max(100, params.pipelineMs).toFixed(0)} ms. Does confidence on error trials move in the same direction?`,
-    `Push drift variability above ${Math.max(0.35, params.driftVar).toFixed(2)}. How much does trial-to-trial reliability distort confidence even when the mean drift stays fixed?`,
-    `Current mean error confidence is ${delayedError.toFixed(2)} delayed vs ${immediateError.toFixed(2)} immediate. Which model feature explains the gap?`,
+    "Increase within-trial diffusion noise. Which plot changes first: the live traces, the SAT curve, or the confidence panel?",
+    `Set pipeline evidence near 0 ms, then compare it with ${Math.max(100, params.pipelineMs).toFixed(0)} ms. Does confidence on error trials move in the same direction?`,
+    `Current mean error confidence is ${delayedError.toFixed(2)} delayed vs ${immediateError.toFixed(2)} immediate. Which model ingredient explains the gap?`,
   ];
 
   promptList.innerHTML = promptItems.map((item) => `<p class="prompt">${item}</p>`).join("");
 }
 
-function drawTrajectoryPlot(canvas, trajectories, params) {
+function drawTrajectoryPlot(canvas, simulation, params) {
   const ctx = canvas.getContext("2d");
   const bounds = {
     left: 56,
@@ -295,21 +448,36 @@ function drawTrajectoryPlot(canvas, trajectories, params) {
   drawHorizontal(ctx, bounds.left, bounds.right, yUpper, "#af3b3b");
   drawHorizontal(ctx, bounds.left, bounds.right, yLower, "#af3b3b");
 
-  trajectories.forEach((trial, index) => {
-    ctx.beginPath();
-    ctx.lineWidth = index === 0 ? 2.5 : 1.2;
-    ctx.strokeStyle = trial.correct ? "rgba(12,124,89,0.55)" : "rgba(175,59,59,0.45)";
+  const nowX = mapX(simulation.elapsedMs, 0, maxTime, bounds);
+  drawVertical(ctx, nowX, bounds.top, bounds.bottom, "rgba(196,106,44,0.35)");
 
-    trial.path.forEach((point, i) => {
+  simulation.agents.forEach((agent, index) => {
+    ctx.beginPath();
+    ctx.lineWidth = index === 0 ? 2.5 : 1.4;
+    ctx.strokeStyle = agent.finished
+      ? agent.correct
+        ? "rgba(12,124,89,0.6)"
+        : "rgba(175,59,59,0.6)"
+      : "rgba(15,93,125,0.45)";
+
+    agent.path.forEach((point, pointIndex) => {
       const x = mapX(point.t * 1000, 0, maxTime, bounds);
       const y = mapY(point.x, -yMax, yMax, bounds);
-      if (i === 0) {
+      if (pointIndex === 0) {
         ctx.moveTo(x, y);
       } else {
         ctx.lineTo(x, y);
       }
     });
     ctx.stroke();
+
+    const finalPoint = agent.path[agent.path.length - 1];
+    const px = mapX(finalPoint.t * 1000, 0, maxTime, bounds);
+    const py = mapY(finalPoint.x, -yMax, yMax, bounds);
+    ctx.beginPath();
+    ctx.fillStyle = agent.finished ? (agent.correct ? "#0c7c59" : "#af3b3b") : "#c46a2c";
+    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+    ctx.fill();
   });
 
   drawTicks(ctx, bounds, 0, maxTime, -yMax, yMax, {
@@ -531,4 +699,4 @@ function niceStep(range, targetTicks) {
   return 10 * power;
 }
 
-runSimulation();
+refreshSimulation({ autoplay: true });

@@ -120,6 +120,15 @@ button {
   cursor: pointer;
 }
 
+.secondary-button {
+  margin-top: 0;
+  width: auto;
+  min-width: 92px;
+  padding: 10px 16px;
+  background: rgba(29, 36, 48, 0.08);
+  color: var(--ink);
+}
+
 .content {
   display: grid;
   gap: 24px;
@@ -155,6 +164,35 @@ button {
 
 .panel {
   padding: 22px;
+}
+
+.transport-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.button-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.live-status {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.status-chip {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(12, 124, 89, 0.1);
+  color: var(--ink);
+  font-size: 0.9rem;
 }
 
 .panel-header {

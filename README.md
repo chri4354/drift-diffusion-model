@@ -2,6 +2,8 @@
 
 This is a static browser-based simulation of a drift diffusion model for didactic use.
 
+The first panel is a live animation rather than a pre-drawn plot: trajectories unfold in real time, can be paused, and can be reset for classroom discussion.
+
 ## Learning goals
 
 - Show the speed-accuracy trade-off by varying decision boundaries and evidence quality.
