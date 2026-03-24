@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Drift Diffusion Teaching Lab</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <aside class="controls">
+        <div class="intro">
+          <p class="eyebrow">Didactic simulator</p>
+          <h1>Drift Diffusion Teaching Lab</h1>
+          <p>
+            Explore how evidence strength, noise, thresholds, and confidence
+            assumptions shape the speed-accuracy trade-off.
+          </p>
+        </div>
+
+        <section class="control-group">
+          <h2>Decision dynamics</h2>
+          <label>
+            <span>Mean drift strength</span>
+            <input id="driftMean" type="range" min="0.05" max="1.2" step="0.01" value="0.32" />
+            <output for="driftMean"></output>
+          </label>
+          <label>
+            <span>Across-trial drift variability</span>
+            <input id="driftVar" type="range" min="0" max="1" step="0.01" value="0.22" />
+            <output for="driftVar"></output>
+          </label>
+          <label>
+            <span>Within-trial diffusion noise</span>
+            <input id="noiseSigma" type="range" min="0.2" max="2" step="0.01" value="1" />
+            <output for="noiseSigma"></output>
+          </label>
+          <label>
+            <span>Decision boundary</span>
+            <input id="boundary" type="range" min="0.4" max="2.5" step="0.01" value="1.1" />
+            <output for="boundary"></output>
+          </label>
+          <label>
+            <span>Starting bias (fraction of boundary)</span>
+            <input id="startingBias" type="range" min="-0.6" max="0.6" step="0.01" value="0" />
+            <output for="startingBias"></output>
+          </label>
+          <label>
+            <span>Non-decision time (ms)</span>
+            <input id="nonDecisionMs" type="range" min="0" max="600" step="10" value="250" />
+            <output for="nonDecisionMs"></output>
+          </label>
+        </section>
+
+        <section class="control-group">
+          <h2>Confidence readout</h2>
+          <label>
+            <span>Pipeline evidence after choice (ms)</span>
+            <input id="pipelineMs" type="range" min="0" max="400" step="10" value="120" />
+            <output for="pipelineMs"></output>
+          </label>
+          <label>
+            <span>Metacognitive noise</span>
+            <input id="metaNoise" type="range" min="0" max="2" step="0.01" value="0.25" />
+            <output for="metaNoise"></output>
+          </label>
+          <label>
+            <span>Confidence scale bins</span>
+            <input id="confidenceBins" type="range" min="2" max="8" step="1" value="6" />
+            <output for="confidenceBins"></output>
+          </label>
+        </section>
+
+        <section class="control-group">
+          <h2>Simulation</h2>
+          <label>
+            <span>Time step (ms)</span>
+            <input id="dtMs" type="range" min="2" max="25" step="1" value="10" />
+            <output for="dtMs"></output>
+          </label>
+          <label>
+            <span>Max decision time (ms)</span>
+            <input id="maxTimeMs" type="range" min="400" max="3000" step="50" value="1800" />
+            <output for="maxTimeMs"></output>
+          </label>
+          <label>
+            <span>Trials per summary</span>
+            <input id="trialCount" type="range" min="150" max="3000" step="50" value="900" />
+            <output for="trialCount"></output>
+          </label>
+          <button id="runButton" type="button">Run simulation</button>
+        </section>
+
+        <section class="notes">
+          <h2>Teaching note</h2>
+          <p>
+            Confidence here is a simplified Bayesian-style probability-correct
+            readout inspired by Calder-Travis, Bogacz, and Yeung (2023). It
+            includes pipeline evidence and metacognitive noise, but it is not a
+            full reproduction of the paper’s derivation.
+          </p>
+        </section>
+      </aside>
+
+      <main class="content">
+        <section class="summary-grid" id="summaryGrid"></section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Plot 1</p>
+              <h2>Evidence accumulation</h2>
+            </div>
+            <p class="panel-copy">
+              Sample trajectories stop at the first threshold crossing.
+            </p>
+          </div>
+          <canvas id="trajectoryCanvas" width="920" height="340"></canvas>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Plot 2</p>
+              <h2>Speed-accuracy trade-off</h2>
+            </div>
+            <p class="panel-copy">
+              Points show the mean response time and accuracy as the boundary is
+              swept around the current setting.
+            </p>
+          </div>
+          <canvas id="satCanvas" width="920" height="340"></canvas>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Plot 3</p>
+              <h2>Confidence signatures</h2>
+            </div>
+            <p class="panel-copy">
+              Compare immediate confidence with delayed confidence after
+              pipeline evidence.
+            </p>
+          </div>
+          <canvas id="confidenceCanvas" width="920" height="380"></canvas>
+        </section>
+
+        <section class="panel suggestions">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Suggested prompts</p>
+              <h2>What to ask students</h2>
+            </div>
+          </div>
+          <div id="promptList" class="prompt-list"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

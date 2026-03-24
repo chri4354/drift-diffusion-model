@@ -1,0 +1,212 @@
+:root {
+  color-scheme: light;
+  --bg: #f2efe8;
+  --panel: rgba(255, 250, 242, 0.9);
+  --panel-strong: #fff9f0;
+  --ink: #1d2430;
+  --muted: #5f6b7a;
+  --accent: #0c7c59;
+  --accent-soft: rgba(12, 124, 89, 0.15);
+  --warm: #c46a2c;
+  --danger: #af3b3b;
+  --line: rgba(29, 36, 48, 0.12);
+  --shadow: 0 20px 50px rgba(42, 38, 28, 0.12);
+  --radius: 20px;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at top left, rgba(196, 106, 44, 0.18), transparent 28%),
+    radial-gradient(circle at bottom right, rgba(12, 124, 89, 0.16), transparent 30%),
+    linear-gradient(180deg, #f8f4ec, var(--bg));
+}
+
+.page-shell {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 24px;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.controls,
+.panel {
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+}
+
+.controls {
+  position: sticky;
+  top: 24px;
+  height: fit-content;
+  padding: 24px;
+}
+
+.intro h1,
+.panel h2,
+.control-group h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.intro p,
+.notes p,
+.panel-copy,
+.summary-card p,
+.prompt {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.control-group,
+.notes {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.control-group label {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.control-group span {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+output {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+button {
+  margin-top: 18px;
+  width: 100%;
+  border: 0;
+  border-radius: 999px;
+  padding: 14px 18px;
+  background: linear-gradient(135deg, var(--accent), #0f5d7d);
+  color: white;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.content {
+  display: grid;
+  gap: 24px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+}
+
+.summary-card {
+  padding: 18px;
+  background: var(--panel-strong);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+.summary-card h3 {
+  margin: 0;
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.summary-card strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
+.panel {
+  padding: 22px;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.panel-copy {
+  max-width: 340px;
+  margin: 0;
+  text-align: right;
+}
+
+canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.92));
+}
+
+.prompt-list {
+  display: grid;
+  gap: 12px;
+}
+
+.prompt {
+  margin: 0;
+  padding: 14px 16px;
+  background: rgba(12, 124, 89, 0.08);
+  border-radius: 14px;
+}
+
+@media (max-width: 980px) {
+  .page-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .controls {
+    position: static;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .panel-copy {
+    max-width: unset;
+    text-align: left;
+  }
+}
